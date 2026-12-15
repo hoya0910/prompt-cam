@@ -1,0 +1,374 @@
+TEST
+line2<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>PROMPT CAM</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PROMPT CAM">
+<meta name="theme-color" content="#0b0b0f">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<style>
+:root{--bg:#0b0b0f;--ink:#f4f4f6;--mute:#9a9aa6;--acc:#b9a6ff;--rec:#ff4d5e;--sheet:#17171d;--line:#2a2a33}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Pretendard,-apple-system,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#cam.mirror{transform:scaleX(-1)}
+#msg{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:32px;background:var(--bg);z-index:30}
+#msg.on{display:grid}
+#msg h2{font-size:24px;margin:0 0 8px}
+#msg p{color:var(--mute);margin:0 0 20px}
+.pill{background:var(--acc);color:#141018;font-weight:700;border-radius:999px;padding:14px 26px;min-height:48px}
+</style>
+<video id="cam" playsinline muted autoplay></video>
+<div id="msg"><div><h2 id="msgT">카메라를 켤게요</h2><p id="msgP">아래 버튼을 누르고 카메라·마이크 사용을 허용해 주세요.</p><button class="pill" id="startBtn">카메라 켜기</button></div></div>
+
+<style>
+#top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;gap:8px;align-items:center;z-index:10}
+.chip{display:flex;align-items:center;gap:4px;background:rgba(15,15,20,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;padding:4px}
+.chip button{min-width:40px;height:40px;border-radius:999px;font-weight:700;font-size:15px}
+.chip button:active{background:rgba(255,255,255,.15)}
+.chip span{font-size:13px;color:var(--mute);padding:0 2px;min-width:30px;text-align:center}
+#time{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;background:rgba(15,15,20,.55);border-radius:999px;padding:8px 14px;font-size:15px}
+#time.on{background:var(--rec)}
+</style>
+<div id="top">
+  <div class="chip"><button id="spDn" aria-label="느리게">−</button><span id="spV">속도</span><button id="spUp" aria-label="빠르게">+</button></div>
+  <div class="chip"><button id="fsDn" aria-label="글자 작게">A−</button><button id="fsUp" aria-label="글자 크게">A+</button></div>
+  <div id="time">00:00</div>
+</div>
+
+<style>
+#pr{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 64px);height:36vh;border-radius:20px;overflow:hidden;z-index:5;touch-action:none;
+  -webkit-mask-image:linear-gradient(transparent 0,#000 14%,#000 86%,transparent 100%);mask-image:linear-gradient(transparent 0,#000 14%,#000 86%,transparent 100%)}
+#pr .bg{position:absolute;inset:0;background:#000}
+#pt{position:absolute;left:0;right:0;top:0;padding:0 18px;font-weight:700;line-height:1.45;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;color:#fff;will-change:transform;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+#pt.left{text-align:left}#pt.center{text-align:center}
+#pt.flip{transform-origin:center}
+#guide{position:absolute;left:6px;right:6px;top:33%;height:2px;background:var(--acc);opacity:.7;border-radius:2px}
+#guide::before{content:"";position:absolute;left:-2px;top:-5px;border:6px solid transparent;border-left-color:var(--acc)}
+#paused{position:absolute;right:12px;bottom:12px;font-size:12px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:999px;display:none}
+#paused.on{display:block}
+</style>
+<div id="pr"><div class="bg" id="prBg"></div><div id="pt"></div><div id="guide"></div><div id="paused">일시정지 · 탭하면 계속</div></div>
+
+<style>
+#cd{position:fixed;inset:0;display:none;place-items:center;font-size:140px;font-weight:800;z-index:20;text-shadow:0 4px 30px rgba(0,0,0,.6);pointer-events:none}
+#cd.on{display:grid}
+#bot{position:fixed;left:0;right:0;bottom:0;padding:16px 20px calc(env(safe-area-inset-bottom) + 18px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;z-index:10;background:linear-gradient(transparent,rgba(0,0,0,.45))}
+.side{display:flex;gap:10px}
+.side.r{justify-content:flex-end}
+.ib{width:52px;height:52px;border-radius:999px;background:rgba(15,15,20,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:grid;place-items:center;font-size:12px;font-weight:600;line-height:1.1;text-align:center}
+.ib svg{width:22px;height:22px}
+#rec{width:78px;height:78px;border-radius:999px;border:4px solid #fff;display:grid;place-items:center}
+#rec i{display:block;width:60px;height:60px;border-radius:999px;background:var(--rec);transition:all .2s}
+#rec.on i{width:30px;height:30px;border-radius:8px}
+</style>
+<div id="cd"></div>
+<div id="bot">
+  <div class="side">
+    <button class="ib" id="scriptBtn">대본</button>
+    <button class="ib" id="setBtn" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <button id="rec" aria-label="녹화"><i></i></button>
+  <div class="side r">
+    <button class="ib" id="rewBtn">처음<br>으로</button>
+    <button class="ib" id="flipBtn" aria-label="카메라 전환"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z"/><path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
+  </div>
+</div>
+
+<style>
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:var(--sheet);border-radius:22px 22px 0 0;padding:10px 20px calc(env(safe-area-inset-bottom) + 20px);z-index:25;transform:translateY(105%);transition:transform .28s ease;display:flex;flex-direction:column;-webkit-user-select:text;user-select:text}
+.sheet.on{transform:none}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.sheet h3{margin:0 0 12px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+.sheet h3 button{font-size:16px;color:var(--acc);font-weight:700;padding:8px 4px}
+textarea{width:100%;flex:1;min-height:40vh;background:#0f0f14;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px;font:16px/1.6 Pretendard,system-ui,sans-serif;resize:none}
+textarea:focus{outline:2px solid var(--acc);border-color:transparent}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row label{font-weight:600}
+.row small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+input[type=range]{width:46%;accent-color:var(--acc);height:30px}
+.seg{display:flex;background:#0f0f14;border-radius:10px;padding:3px}
+.seg button{padding:8px 12px;border-radius:8px;font-size:14px;color:var(--mute);min-height:36px}
+.seg button.on{background:var(--acc);color:#141018;font-weight:700}
+.sw{width:52px;height:32px;border-radius:999px;background:#3a3a44;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s}
+.sw.on{background:var(--acc)}.sw.on::after{left:23px}
+.scrolly{overflow-y:auto;-webkit-overflow-scrolling:touch}
+#resV{width:100%;max-height:52vh;border-radius:14px;background:#000}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.btns button{min-height:52px;border-radius:14px;font-weight:700;background:#26262e}
+.btns button.main{background:var(--acc);color:#141018}
+#dim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:24;display:none}
+#dim.on{display:block}
+#toast{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);background:rgba(20,20,26,.92);padding:12px 18px;border-radius:14px;z-index:40;font-weight:600;display:none;text-align:center;max-width:80vw}
+#toast.on{display:block}
+</style>
+<div id="dim"></div>
+
+<div class="sheet" id="scriptSheet">
+  <div class="grab"></div>
+  <h3>대본 <button data-close>완료</button></h3>
+  <textarea id="scriptIn" placeholder="여기에 대사를 붙여넣어 주세요"></textarea>
+  <p class="hint">빈 줄을 넣으면 문단 사이가 띄워져요. 대본은 이 아이폰에 자동 저장돼요.</p>
+</div>
+
+<div class="sheet" id="setSheet">
+  <div class="grab"></div>
+  <h3>설정 <button data-close>완료</button></h3>
+  <div class="scrolly">
+    <div class="row"><label>흐르는 속도<small id="spTxt"></small></label><input type="range" id="sp" min="8" max="160" step="2"></div>
+    <div class="row"><label>글자 크기<small id="fsTxt"></small></label><input type="range" id="fs" min="18" max="64" step="1"></div>
+    <div class="row"><label>대본 배경 진하기<small id="opTxt"></small></label><input type="range" id="op" min="0" max="90" step="5"></div>
+    <div class="row"><label>대본 창 높이<small id="hTxt"></small></label><input type="range" id="ph" min="20" max="70" step="2"></div>
+    <div class="row"><label>시작 카운트다운</label><div class="seg" id="cdSeg"><button data-v="0">없음</button><button data-v="3">3초</button><button data-v="5">5초</button></div></div>
+    <div class="row"><label>글자 정렬</label><div class="seg" id="alSeg"><button data-v="center">가운데</button><button data-v="left">왼쪽</button></div></div>
+    <div class="row"><label>화질</label><div class="seg" id="qSeg"><button data-v="720">720p</button><button data-v="1080">1080p</button></div></div>
+    <div class="row"><label>대사를 영상에도 넣기<small>끄면 나만 보이고, 켜면 영상에 자막처럼 같이 찍혀요</small></label><button class="sw" id="burnSw" aria-label="대사를 영상에도 넣기"></button></div>
+    <div class="row"><label>글자 좌우 반전<small>유리 프롬프터 거치대를 쓸 때만 켜 주세요</small></label><button class="sw" id="mirSw" aria-label="글자 좌우 반전"></button></div>
+    <p class="hint">팁: 대본 창은 렌즈 바로 아래에 있어요. 보라색 선 근처를 읽으면 시선이 카메라를 보는 것처럼 자연스러워요. 녹화 중에 대본 창을 톡 치면 멈추고, 위아래로 끌면 위치를 맞출 수 있어요.</p>
+  </div>
+</div>
+
+<div class="sheet" id="resSheet">
+  <div class="grab"></div>
+  <h3>촬영 완료 <span id="resInfo" style="font-size:13px;color:var(--mute);font-weight:500"></span></h3>
+  <video id="resV" playsinline controls></video>
+  <div class="btns"><button id="againBtn">다시 찍기</button><button class="main" id="saveBtn">사진 앱에 저장</button></div>
+  <p class="hint">저장 버튼을 누른 뒤 나오는 메뉴에서 '비디오 저장'을 골라 주세요.</p>
+</div>
+<div id="toast"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const cam=$('#cam'), pr=$('#pr'), pt=$('#pt'), prBg=$('#prBg');
+const DEF=`안녕하세요, 여러분.
+오늘도 와 주셔서 정말 고마워요.
+
+이 글자는 녹화 버튼을 누르면 천천히 위로 올라가요.
+보라색 선 근처를 읽으면 카메라를 보는 것처럼 보여요.
+
+대본 버튼을 눌러 내 대사로 바꿔 주세요.
+속도는 위쪽 − + 버튼으로 조절할 수 있어요.`;
+const S={script:DEF,speed:36,fs:32,op:45,ph:36,cd:3,align:'center',q:1080,burn:false,mir:false,facing:'user'};
+try{Object.assign(S,JSON.parse(localStorage.getItem('promptcam')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('promptcam',JSON.stringify(S))}catch(e){}};
+
+let stream=null, rec=null, chunks=[], recording=false, pos=0, paused=false, t0=0, timerId=0, lastBlob=null, mime='', wake=null, canvas=null, drawId=0;
+
+function toast(t,ms=1600){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms)}
+
+function apply(){
+  pt.textContent=S.script;
+  pt.style.fontSize=S.fs+'px';
+  pt.className=S.align;
+  prBg.style.opacity=S.op/100;
+  pr.style.height=S.ph+'vh';
+  $('#spV').textContent=S.speed;
+  $('#sp').value=S.speed;$('#spTxt').textContent=S.speed+' (숫자가 클수록 빨라요)';
+  $('#fs').value=S.fs;$('#fsTxt').textContent=S.fs+'px';
+  $('#op').value=S.op;$('#opTxt').textContent=S.op+'%';
+  $('#ph').value=S.ph;$('#hTxt').textContent='화면의 '+S.ph+'%';
+  for(const [id,v] of [['#cdSeg',S.cd],['#alSeg',S.align],['#qSeg',S.q]])
+    document.querySelectorAll(id+' button').forEach(b=>b.classList.toggle('on',String(b.dataset.v)===String(v)));
+  $('#burnSw').classList.toggle('on',S.burn);
+  $('#mirSw').classList.toggle('on',S.mir);
+  cam.classList.toggle('mirror',S.facing==='user');
+  render();
+}
+function startY(){return pr.clientHeight*0.33}
+function render(){
+  const y=startY()-pos;
+  pt.style.transform=`translateY(${y}px)`+(S.mir?' scaleX(-1)':'');
+}
+
+async function openCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    showMsg('여기서는 카메라를 쓸 수 없어요','아이폰 사파리에서 https 주소로 열어 주세요.',false);return;
+  }
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  const big=S.q===1080;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:S.facing,width:{ideal:big?1080:720},height:{ideal:big?1920:1280},frameRate:{ideal:30}},
+      audio:{echoCancellation:true,noiseSuppression:true}
+    });
+    cam.srcObject=stream;await cam.play().catch(()=>{});
+    $('#msg').classList.remove('on');
+  }catch(e){
+    showMsg('카메라를 켜지 못했어요','설정 › Safari › 카메라·마이크를 "허용"으로 바꾼 뒤 다시 눌러 주세요.',true);
+  }
+}
+function showMsg(t,p,btn){$('#msgT').textContent=t;$('#msgP').textContent=p;$('#startBtn').style.display=btn?'':'none';$('#msg').classList.add('on')}
+
+function pickMime(){
+  const list=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'];
+  if(!window.MediaRecorder) return '';
+  return list.find(m=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
+}
+
+function wrapLines(ctx,text,maxW){
+  const out=[];
+  for(const para of text.split('\n')){
+    if(!para.trim()){out.push('');continue}
+    let line='';
+    for(const word of para.split(/(\s+)/)){
+      const test=line+word;
+      if(ctx.measureText(test).width>maxW&&line.trim()){out.push(line.trimEnd());line=word.trimStart();
+        while(ctx.measureText(line).width>maxW){let i=line.length;while(i>1&&ctx.measureText(line.slice(0,i)).width>maxW)i--;out.push(line.slice(0,i));line=line.slice(i)}
+      }else line=test;
+    }
+    out.push(line.trimEnd());
+  }
+  return out;
+}
+function startCanvas(){
+  const vw=cam.videoWidth||1080, vh=cam.videoHeight||1920;
+  const W=vw<vh?vw:Math.round(vh*9/16), H=vw<vh?vh:vh;
+  canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+  const ctx=canvas.getContext('2d');
+  const s=W/window.innerWidth;
+  const loop=()=>{
+    const cw=cam.videoWidth, ch=cam.videoHeight;
+    if(cw){const k=Math.max(W/cw,H/ch);const dw=cw*k,dh=ch*k;ctx.drawImage(cam,(W-dw)/2,(H-dh)/2,dw,dh)}
+    const r=pr.getBoundingClientRect();
+    const bx=r.left*s,by=r.top*s,bw=r.width*s,bh=r.height*s;
+    ctx.save();
+    ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,bw,bh,20*s):ctx.rect(bx,by,bw,bh);ctx.clip();
+    ctx.fillStyle=`rgba(0,0,0,${S.op/100})`;ctx.fillRect(bx,by,bw,bh);
+    const fpx=S.fs*s;ctx.font=`700 ${fpx}px Pretendard, -apple-system, sans-serif`;
+    ctx.fillStyle='#fff';ctx.textBaseline='top';ctx.textAlign=S.align==='left'?'left':'center';
+    const pad=18*s, lh=fpx*1.45;
+    const lines=wrapLines(ctx,S.script,bw-pad*2);
+    let y=by+(startY()-pos)*s;
+    const x=S.align==='left'?bx+pad:bx+bw/2;
+    for(const l of lines){if(y>by-lh&&y<by+bh)ctx.fillText(l,x,y);y+=lh}
+    ctx.restore();
+    drawId=requestAnimationFrame(loop);
+  };
+  loop();
+  const vt=canvas.captureStream(30).getVideoTracks()[0];
+  return new MediaStream([vt,...stream.getAudioTracks()]);
+}
+
+let last=0;
+function tick(ts){
+  const dt=last?(ts-last)/1000:0;last=ts;
+  if(recording&&!paused&&!dragging){
+    pos+=S.speed*dt;
+    const max=pt.scrollHeight;
+    if(pos>max) pos=max;
+  }
+  render();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+async function countdown(n){
+  const e=$('#cd');
+  for(let i=n;i>0;i--){e.textContent=i;e.classList.add('on');await new Promise(r=>setTimeout(r,1000))}
+  e.classList.remove('on');
+}
+function fmt(ms){const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+
+async function startRec(){
+  if(!stream){toast('카메라를 먼저 켜 주세요');return}
+  mime=pickMime();
+  if(!window.MediaRecorder){toast('이 기기는 녹화를 지원하지 않아요. iOS를 업데이트해 주세요.',2600);return}
+  $('#rec').disabled=true;
+  pos=0;paused=false;$('#paused').classList.remove('on');render();
+  if(S.cd) await countdown(S.cd);
+  const src=S.burn?startCanvas():stream;
+  try{rec=new MediaRecorder(src,mime?{mimeType:mime,videoBitsPerSecond:S.q===1080?10000000:6000000}:{})}
+  catch(e){rec=new MediaRecorder(src)}
+  chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=finish;
+  rec.start(1000);
+  recording=true;t0=Date.now();
+  $('#rec').classList.add('on');$('#rec').disabled=false;$('#time').classList.add('on');
+  timerId=setInterval(()=>$('#time').textContent=fmt(Date.now()-t0),250);
+  try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
+}
+function stopRec(){
+  if(!rec) return;
+  recording=false;rec.stop();
+  clearInterval(timerId);cancelAnimationFrame(drawId);
+  $('#rec').classList.remove('on');$('#time').classList.remove('on');
+  try{wake&&wake.release()}catch(e){}wake=null;
+}
+function finish(){
+  const type=(rec&&rec.mimeType)||mime||'video/mp4';
+  lastBlob=new Blob(chunks,{type});
+  const v=$('#resV');if(v.src)URL.revokeObjectURL(v.src);
+  v.src=URL.createObjectURL(lastBlob);
+  $('#resInfo').textContent=$('#time').textContent+' · '+(lastBlob.size/1048576).toFixed(1)+'MB';
+  openSheet('#resSheet');
+}
+async function saveVideo(){
+  if(!lastBlob) return;
+  const ext=lastBlob.type.includes('mp4')?'mp4':'webm';
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const name=`promptcam_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  const file=new File([lastBlob],name,{type:lastBlob.type});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
+  }catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  toast('파일로 저장했어요');
+}
+
+function openSheet(id){document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));$(id).classList.add('on');$('#dim').classList.add('on')}
+function closeSheets(){
+  if($('#scriptSheet').classList.contains('on')){S.script=$('#scriptIn').value||'';save();pos=0;apply()}
+  document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));$('#dim').classList.remove('on');
+}
+
+let dragging=false,dy=0,dpos=0,moved=false;
+pr.addEventListener('pointerdown',e=>{dragging=true;moved=false;dy=e.clientY;dpos=pos;pr.setPointerCapture(e.pointerId)});
+pr.addEventListener('pointermove',e=>{if(!dragging)return;const d=e.clientY-dy;if(Math.abs(d)>6)moved=true;pos=Math.max(0,Math.min(pt.scrollHeight,dpos-d))});
+pr.addEventListener('pointerup',()=>{dragging=false;if(!moved&&recording){paused=!paused;$('#paused').classList.toggle('on',paused)}});
+pr.addEventListener('pointercancel',()=>{dragging=false});
+
+$('#startBtn').onclick=openCam;
+$('#rec').onclick=()=>recording?stopRec():startRec();
+$('#rewBtn').onclick=()=>{pos=0;render()};
+$('#flipBtn').onclick=()=>{if(recording){toast('녹화 중에는 바꿀 수 없어요');return}S.facing=S.facing==='user'?'environment':'user';save();apply();openCam()};
+$('#spUp').onclick=()=>{S.speed=Math.min(160,S.speed+4);save();apply()};
+$('#spDn').onclick=()=>{S.speed=Math.max(8,S.speed-4);save();apply()};
+$('#fsUp').onclick=()=>{S.fs=Math.min(64,S.fs+2);save();apply()};
+$('#fsDn').onclick=()=>{S.fs=Math.max(18,S.fs-2);save();apply()};
+$('#scriptBtn').onclick=()=>{if(recording)return;$('#scriptIn').value=S.script;openSheet('#scriptSheet')};
+$('#setBtn').onclick=()=>{if(recording)return;openSheet('#setSheet')};
+$('#dim').onclick=closeSheets;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheets);
+for(const [id,k] of [['#sp','speed'],['#fs','fs'],['#op','op'],['#ph','ph']])
+  $(id).oninput=e=>{S[k]=+e.target.value;save();apply()};
+$('#cdSeg').onclick=e=>{const v=e.target.dataset.v;if(v!=null){S.cd=+v;save();apply()}};
+$('#alSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.align=v;save();apply()}};
+$('#qSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.q=+v;save();apply();openCam()}};
+$('#burnSw').onclick=()=>{S.burn=!S.burn;save();apply()};
+$('#mirSw').onclick=()=>{S.mir=!S.mir;save();apply()};
+$('#againBtn').onclick=()=>{closeSheets();pos=0;render()};
+$('#saveBtn').onclick=saveVideo;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&recording)stopRec()});
+
+apply();
+showMsg('카메라를 켤게요','아래 버튼을 누르고 카메라·마이크 사용을 허용해 주세요.',true);
+}
+</script>
+</body>
+</html>
