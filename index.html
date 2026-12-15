@@ -21,7 +21,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <body>
 
 <style>
-#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#cam.fill{object-fit:cover}
+select{font:16px Pretendard,system-ui,sans-serif;background:#0f0f14;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:55%;min-height:40px}
+#zoomRow.hide{display:none}
 #cam.mirror{transform:scaleX(-1)}
 #msg{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:32px;background:var(--bg);z-index:30}
 #msg.on{display:grid}
@@ -128,6 +131,10 @@ input[type=range]{width:46%;accent-color:var(--acc);height:30px}
   <div class="grab"></div>
   <h3>설정 <button data-close>완료</button></h3>
   <div class="scrolly">
+    <div class="row"><label>카메라<small id="resTxt">-</small></label><select id="camSel" aria-label="카메라 선택"></select></div>
+    <div class="row hide" id="zoomRow"><label>줌 (화각)<small id="zTxt"></small></label><input type="range" id="zm" step="0.1"></div>
+    <div class="row"><label>영상 비율<small>3:4가 화각이 더 넓어요</small></label><div class="seg" id="arSeg"><button data-v="9:16">9:16</button><button data-v="3:4">3:4</button></div></div>
+    <div class="row"><label>화면 보기<small>전체 보기 = 실제로 찍히는 범위 그대로</small></label><div class="seg" id="fitSeg"><button data-v="contain">전체</button><button data-v="cover">꽉 채움</button></div></div>
     <div class="row"><label>흐르는 속도<small id="spTxt"></small></label><input type="range" id="sp" min="8" max="160" step="2"></div>
     <div class="row"><label>글자 크기<small id="fsTxt"></small></label><input type="range" id="fs" min="18" max="64" step="1"></div>
     <div class="row"><label>대본 배경 진하기<small id="opTxt"></small></label><input type="range" id="op" min="0" max="90" step="5"></div>
@@ -162,7 +169,7 @@ const DEF=`안녕하세요, 여러분.
 
 대본 버튼을 눌러 내 대사로 바꿔 주세요.
 속도는 위쪽 − + 버튼으로 조절할 수 있어요.`;
-const S={script:DEF,speed:36,fs:32,op:45,ph:36,cd:3,align:'center',q:1080,burn:false,mir:false,facing:'user'};
+const S={script:DEF,speed:36,fs:32,op:45,ph:36,cd:3,align:'center',q:1080,burn:false,mir:false,facing:'user',ar:'9:16',fit:'contain',camId:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('promptcam')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('promptcam',JSON.stringify(S))}catch(e){}};
 
@@ -181,7 +188,8 @@ function apply(){
   $('#fs').value=S.fs;$('#fsTxt').textContent=S.fs+'px';
   $('#op').value=S.op;$('#opTxt').textContent=S.op+'%';
   $('#ph').value=S.ph;$('#hTxt').textContent='화면의 '+S.ph+'%';
-  for(const [id,v] of [['#cdSeg',S.cd],['#alSeg',S.align],['#qSeg',S.q]])
+  cam.classList.toggle('fill',S.fit==='cover');
+  for(const [id,v] of [['#cdSeg',S.cd],['#alSeg',S.align],['#qSeg',S.q],['#arSeg',S.ar],['#fitSeg',S.fit]])
     document.querySelectorAll(id+' button').forEach(b=>b.classList.toggle('on',String(b.dataset.v)===String(v)));
   $('#burnSw').classList.toggle('on',S.burn);
   $('#mirSw').classList.toggle('on',S.mir);
@@ -200,16 +208,51 @@ async function openCam(){
   }
   if(stream) stream.getTracks().forEach(t=>t.stop());
   const big=S.q===1080;
+  const long=big?1920:1280, short=S.ar==='3:4'?Math.round(long*3/4):Math.round(long*9/16);
+  const portrait=window.innerHeight>=window.innerWidth;
+  const v={width:{ideal:portrait?short:long},height:{ideal:portrait?long:short},frameRate:{ideal:30}};
+  if(S.camId) v.deviceId={exact:S.camId}; else v.facingMode=S.facing;
   try{
-    stream=await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:S.facing,width:{ideal:big?1080:720},height:{ideal:big?1920:1280},frameRate:{ideal:30}},
-      audio:{echoCancellation:true,noiseSuppression:true}
-    });
+    try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:true,noiseSuppression:true}})}
+    catch(e){if(!S.camId)throw e;S.camId='';save();delete v.deviceId;v.facingMode=S.facing;
+      stream=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:true,noiseSuppression:true}})}
     cam.srcObject=stream;await cam.play().catch(()=>{});
     $('#msg').classList.remove('on');
+    const tr=stream.getVideoTracks()[0], st=tr.getSettings?tr.getSettings():{};
+    if(st.facingMode) S.facing=st.facingMode==='environment'?'environment':'user';
+    cam.classList.toggle('mirror',S.facing==='user');
+    setupZoom(tr);
+    await listCams(st.deviceId);
+    setTimeout(()=>{$('#resTxt').textContent=cam.videoWidth+'×'+cam.videoHeight},600);
   }catch(e){
     showMsg('카메라를 켜지 못했어요','설정 › Safari › 카메라·마이크를 "허용"으로 바꾼 뒤 다시 눌러 주세요.',true);
   }
+}
+function setupZoom(tr){
+  const c=tr.getCapabilities?tr.getCapabilities():{};
+  const row=$('#zoomRow'), z=$('#zm');
+  if(!c.zoom||c.zoom.max<=c.zoom.min){row.classList.add('hide');return}
+  row.classList.remove('hide');
+  z.min=c.zoom.min;z.max=Math.min(c.zoom.max,5);
+  const cur=(tr.getSettings().zoom)||c.zoom.min;
+  const want=c.zoom.min;
+  z.value=want;$('#zTxt').textContent=want.toFixed(1)+'x (가장 넓게)';
+  if(cur!==want) tr.applyConstraints({advanced:[{zoom:want}]}).catch(()=>{});
+  z.oninput=()=>{const val=+z.value;$('#zTxt').textContent=val.toFixed(1)+'x';tr.applyConstraints({advanced:[{zoom:val}]}).catch(()=>{})};
+}
+async function listCams(curId){
+  try{
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    const sel=$('#camSel');
+    sel.innerHTML='';
+    ds.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=camName(d.label,i);if(d.deviceId===curId)o.selected=true;sel.appendChild(o)});
+  }catch(e){}
+}
+function camName(l,i){
+  if(!l) return '카메라 '+(i+1);
+  const m=[['Ultra Wide','초광각 (0.5x)'],['Dual Wide','후면 듀얼 광각'],['Triple','후면 트리플'],['Telephoto','망원'],['Front','전면'],['Back','후면 기본 (1x)']];
+  for(const [k,v] of m) if(l.includes(k)) return v;
+  return l;
 }
 function showMsg(t,p,btn){$('#msgT').textContent=t;$('#msgP').textContent=p;$('#startBtn').style.display=btn?'':'none';$('#msg').classList.add('on')}
 
@@ -345,7 +388,10 @@ pr.addEventListener('pointercancel',()=>{dragging=false});
 $('#startBtn').onclick=openCam;
 $('#rec').onclick=()=>recording?stopRec():startRec();
 $('#rewBtn').onclick=()=>{pos=0;render()};
-$('#flipBtn').onclick=()=>{if(recording){toast('녹화 중에는 바꿀 수 없어요');return}S.facing=S.facing==='user'?'environment':'user';save();apply();openCam()};
+$('#flipBtn').onclick=()=>{if(recording){toast('녹화 중에는 바꿀 수 없어요');return}S.facing=S.facing==='user'?'environment':'user';S.camId='';save();apply();openCam()};
+$('#camSel').onchange=e=>{S.camId=e.target.value;save();openCam()};
+$('#arSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.ar=v;save();apply();openCam()}};
+$('#fitSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.fit=v;save();apply()}};
 $('#spUp').onclick=()=>{S.speed=Math.min(160,S.speed+4);save();apply()};
 $('#spDn').onclick=()=>{S.speed=Math.max(8,S.speed-4);save();apply()};
 $('#fsUp').onclick=()=>{S.fs=Math.min(64,S.fs+2);save();apply()};
