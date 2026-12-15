@@ -40,12 +40,14 @@ select{font:16px Pretendard,system-ui,sans-serif;background:#0f0f14;color:var(--
 .chip{display:flex;align-items:center;gap:4px;background:rgba(15,15,20,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;padding:4px}
 .chip button{min-width:40px;height:40px;border-radius:999px;font-weight:700;font-size:15px}
 .chip button:active{background:rgba(255,255,255,.15)}
+.chip button.acc{background:var(--acc);color:#141018}
 .chip span{font-size:13px;color:var(--mute);padding:0 2px;min-width:30px;text-align:center}
-#time{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;background:rgba(15,15,20,.55);border-radius:999px;padding:8px 14px;font-size:15px}
+#time{margin-left:auto;padding:8px 10px!important;font-variant-numeric:tabular-nums;font-weight:700;background:rgba(15,15,20,.55);border-radius:999px;padding:8px 14px;font-size:15px}
 #time.on{background:var(--rec)}
 </style>
 <div id="top">
   <div class="chip"><button id="spDn" aria-label="느리게">−</button><span id="spV">속도</span><button id="spUp" aria-label="빠르게">+</button></div>
+  <div class="chip"><button id="modeBtn" style="padding:0 14px;white-space:nowrap">자동</button></div>
   <div class="chip"><button id="fsDn" aria-label="글자 작게">A−</button><button id="fsUp" aria-label="글자 크게">A+</button></div>
   <div id="time">00:00</div>
 </div>
@@ -135,6 +137,7 @@ input[type=range]{width:46%;accent-color:var(--acc);height:30px}
     <div class="row hide" id="zoomRow"><label>줌 (화각)<small id="zTxt"></small></label><input type="range" id="zm" step="0.1"></div>
     <div class="row"><label>영상 비율<small>3:4가 화각이 더 넓어요</small></label><div class="seg" id="arSeg"><button data-v="9:16">9:16</button><button data-v="3:4">3:4</button></div></div>
     <div class="row"><label>화면 보기<small>전체 보기 = 실제로 찍히는 범위 그대로</small></label><div class="seg" id="fitSeg"><button data-v="contain">전체</button><button data-v="cover">꽉 채움</button></div></div>
+    <div class="row"><label>자동 맞춤 <span id="vadTxt"></span><small>목소리를 듣고 말하는 속도에 맞춰 올라가요. 수동일 때는 아래 속도로 일정하게 흘러가요.</small></label><button class="sw" id="modeSw" aria-label="자동 맞춤"></button></div>
     <div class="row"><label>흐르는 속도<small id="spTxt"></small></label><input type="range" id="sp" min="8" max="160" step="2"></div>
     <div class="row"><label>글자 크기<small id="fsTxt"></small></label><input type="range" id="fs" min="18" max="64" step="1"></div>
     <div class="row"><label>대본 배경 진하기<small id="opTxt"></small></label><input type="range" id="op" min="0" max="90" step="5"></div>
@@ -169,7 +172,7 @@ const DEF=`안녕하세요, 여러분.
 
 대본 버튼을 눌러 내 대사로 바꿔 주세요.
 속도는 위쪽 − + 버튼으로 조절할 수 있어요.`;
-const S={script:DEF,speed:36,fs:32,op:45,ph:36,cd:3,align:'center',q:1080,burn:false,mir:false,facing:'user',ar:'9:16',fit:'contain',camId:''};
+const S={script:DEF,speed:36,fs:32,op:45,ph:36,cd:3,align:'center',q:1080,burn:false,mir:false,mode:'auto',facing:'user',ar:'9:16',fit:'contain',camId:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem('promptcam')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('promptcam',JSON.stringify(S))}catch(e){}};
 
@@ -183,7 +186,8 @@ function apply(){
   pt.className=S.align;
   prBg.style.opacity=S.op/100;
   pr.style.height=S.ph+'vh';
-  $('#spV').textContent=S.speed;
+  $('#modeBtn').textContent=S.mode==='auto'?'자동':'수동';$('#modeBtn').classList.toggle('acc',S.mode==='auto');
+  $('#vadTxt').textContent=S.mode==='auto'?'켜짐':'꺼짐';
   $('#sp').value=S.speed;$('#spTxt').textContent=S.speed+' (숫자가 클수록 빨라요)';
   $('#fs').value=S.fs;$('#fsTxt').textContent=S.fs+'px';
   $('#op').value=S.op;$('#opTxt').textContent=S.op+'%';
@@ -193,6 +197,7 @@ function apply(){
     document.querySelectorAll(id+' button').forEach(b=>b.classList.toggle('on',String(b.dataset.v)===String(v)));
   $('#burnSw').classList.toggle('on',S.burn);
   $('#mirSw').classList.toggle('on',S.mir);
+  $('#modeSw').classList.toggle('on',S.mode==='auto');
   cam.classList.toggle('mirror',S.facing==='user');
   render();
 }
@@ -326,11 +331,70 @@ function startCanvas(){
   return new MediaStream([vt,...stream.getAudioTracks()]);
 }
 
+let sr=null,srOK=false,actx=null,an=null,abuf=null,target=null,lastMatch=0,cur=0,norm=[],normStr='';
+function buildNorm(){
+  norm=[];const t=S.script;
+  for(let i=0;i<t.length;i++){const c=t[i];if(/[\p{L}\p{N}]/u.test(c))norm.push({c:c.toLowerCase(),i})}
+  normStr=norm.map(o=>o.c).join('');cur=0;target=null;
+}
+function nz(s){return (s.match(/[\p{L}\p{N}]/gu)||[]).join('').toLowerCase()}
+function charY(oi){
+  const node=pt.firstChild;if(!node)return null;
+  const r=document.createRange();r.setStart(node,oi);r.setEnd(node,Math.min(node.length,oi+1));
+  const a=r.getBoundingClientRect(),b=pt.getBoundingClientRect();
+  return a.top-b.top;
+}
+function follow(text){
+  const t=nz(text);if(t.length<2)return;
+  for(let L=Math.min(10,t.length);L>=2;L--){
+    const needle=t.slice(-L);
+    const from=Math.max(0,cur-12);
+    const k=normStr.indexOf(needle,from);
+    if(k>=0&&k<cur+(L>=4?300:40)){
+      cur=Math.max(cur,k+L);
+      const y=charY(norm[Math.min(cur,norm.length)-1].i);
+      if(y!=null){target=y;lastMatch=performance.now()}
+      return;
+    }
+  }
+}
+function startFollow(){
+  buildNorm();
+  try{
+    actx=new (window.AudioContext||window.webkitAudioContext)();
+    const src=actx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    an=actx.createAnalyser();an.fftSize=1024;abuf=new Float32Array(an.fftSize);src.connect(an);
+  }catch(e){an=null}
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) return;
+  try{
+    sr=new SR();sr.lang='ko-KR';sr.continuous=true;sr.interimResults=true;srOK=true;
+    sr.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;follow(t)};
+    sr.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed')srOK=false};
+    sr.onend=()=>{if(recording&&srOK&&S.mode==='auto'){try{sr.start()}catch(e){}}};
+    sr.start();
+  }catch(e){srOK=false}
+}
+function stopFollow(){
+  try{sr&&(sr.onend=null,sr.stop())}catch(e){}sr=null;
+  try{actx&&actx.close()}catch(e){}actx=null;an=null;target=null;
+}
+let lastVoice=0;
+function speaking(){
+  if(!an)return false;
+  an.getFloatTimeDomainData(abuf);let s=0;for(const v of abuf)s+=v*v;
+  const rms=Math.sqrt(s/abuf.length);
+  if(rms>0.02)lastVoice=performance.now();
+  return performance.now()-lastVoice<350;
+}
+
 let last=0;
 function tick(ts){
   const dt=last?(ts-last)/1000:0;last=ts;
   if(recording&&!paused&&!dragging){
-    pos+=S.speed*dt;
+    if(S.mode!=='auto') pos+=S.speed*dt;
+    else if(target!=null&&performance.now()-lastMatch<4000){ if(target>pos) pos+=(target-pos)*Math.min(1,dt*4); }
+    else if(speaking()) pos+=S.speed*dt;
     const max=pt.scrollHeight;
     if(pos>max) pos=max;
   }
@@ -361,13 +425,14 @@ async function startRec(){
   rec.onstop=finish;
   rec.start(1000);
   recording=true;t0=Date.now();
+  if(S.mode==='auto') startFollow();
   $('#rec').classList.add('on');$('#rec').disabled=false;$('#time').classList.add('on');
   timerId=setInterval(()=>$('#time').textContent=fmt(Date.now()-t0),250);
   try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
 }
 function stopRec(){
   if(!rec) return;
-  recording=false;rec.stop();
+  recording=false;rec.stop();stopFollow();
   clearInterval(timerId);cancelAnimationFrame(drawId);
   $('#rec').classList.remove('on');$('#time').classList.remove('on');
   try{wake&&wake.release()}catch(e){}wake=null;
@@ -429,6 +494,8 @@ $('#burnSw').onclick=()=>{S.burn=!S.burn;save();apply()};
 $('#mirSw').onclick=()=>{S.mir=!S.mir;save();apply()};
 $('#againBtn').onclick=()=>{closeSheets();pos=0;render()};
 $('#saveBtn').onclick=saveVideo;
+const toggleMode=()=>{if(recording){toast('녹화 중에는 바꿀 수 없어요');return}S.mode=S.mode==='auto'?'manual':'auto';save();apply();toast(S.mode==='auto'?'자동 맞춤: 말하는 속도에 맞춰 올라가요':'수동: 정해진 속도로 흘러가요')};
+$('#modeBtn').onclick=toggleMode;$('#modeSw').onclick=toggleMode;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&recording)stopRec()});
 
 apply();
