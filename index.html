@@ -173,7 +173,7 @@ const S={script:DEF,speed:36,fs:32,op:45,ph:36,cd:3,align:'center',q:1080,burn:f
 try{Object.assign(S,JSON.parse(localStorage.getItem('promptcam')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('promptcam',JSON.stringify(S))}catch(e){}};
 
-let stream=null, rec=null, chunks=[], recording=false, pos=0, paused=false, t0=0, timerId=0, lastBlob=null, mime='', wake=null, canvas=null, drawId=0;
+let stream=null, rec=null, chunks=[], recording=false, pos=0, paused=false, t0=0, timerId=0, lastBlob=null, mime='', wake=null, canvas=null, drawId=0, vertOK=true;
 
 function toast(t,ms=1600){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms)}
 
@@ -188,7 +188,7 @@ function apply(){
   $('#fs').value=S.fs;$('#fsTxt').textContent=S.fs+'px';
   $('#op').value=S.op;$('#opTxt').textContent=S.op+'%';
   $('#ph').value=S.ph;$('#hTxt').textContent='화면의 '+S.ph+'%';
-  cam.classList.toggle('fill',S.fit==='cover');
+  cam.classList.toggle('fill',S.fit==='cover'||!vertOK);
   for(const [id,v] of [['#cdSeg',S.cd],['#alSeg',S.align],['#qSeg',S.q],['#arSeg',S.ar],['#fitSeg',S.fit]])
     document.querySelectorAll(id+' button').forEach(b=>b.classList.toggle('on',String(b.dataset.v)===String(v)));
   $('#burnSw').classList.toggle('on',S.burn);
@@ -210,13 +210,32 @@ async function openCam(){
   const big=S.q===1080;
   const long=big?1920:1280, short=S.ar==='3:4'?Math.round(long*3/4):Math.round(long*9/16);
   const portrait=window.innerHeight>=window.innerWidth;
-  const v={width:{ideal:portrait?short:long},height:{ideal:portrait?long:short},frameRate:{ideal:30}};
-  if(S.camId) v.deviceId={exact:S.camId}; else v.facingMode=S.facing;
+  const tries=[
+    {width:{ideal:short},height:{ideal:long}},
+    {aspectRatio:{exact:short/long}},
+    {width:{exact:short},height:{exact:long}},
+    {width:{ideal:long},height:{ideal:short}},
+    {}
+  ];
+  const audio={echoCancellation:true,noiseSuppression:true};
+  const base=()=>{const b={frameRate:{ideal:30}};if(S.camId)b.deviceId={exact:S.camId};else b.facingMode=S.facing;return b};
+  const dims=()=>new Promise(r=>{const t=Date.now();const f=()=>(cam.videoWidth||Date.now()-t>2000)?r([cam.videoWidth,cam.videoHeight]):setTimeout(f,50);f()});
   try{
-    try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:true,noiseSuppression:true}})}
-    catch(e){if(!S.camId)throw e;S.camId='';save();delete v.deviceId;v.facingMode=S.facing;
-      stream=await navigator.mediaDevices.getUserMedia({video:v,audio:{echoCancellation:true,noiseSuppression:true}})}
-    cam.srcObject=stream;await cam.play().catch(()=>{});
+    let best=null;
+    for(const c of tries){
+      let s;
+      if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+      try{s=await navigator.mediaDevices.getUserMedia({video:Object.assign(base(),c),audio})}
+      catch(e){if(e.name==='NotAllowedError')throw e;if(S.camId&&e.name==='OverconstrainedError'&&!c.width&&!c.aspectRatio){S.camId='';save()}continue}
+      stream=s;cam.srcObject=s;await cam.play().catch(()=>{});
+      const [w,h]=await dims();
+      best=s;
+      if(!portrait||h>w) break;
+    }
+    if(!best) throw new Error('no camera');
+    vertOK=!portrait||cam.videoHeight>cam.videoWidth;
+    cam.classList.toggle('fill',S.fit==='cover'||!vertOK);
+    if(!vertOK) toast('이 카메라는 가로 영상만 줘요. 세로로 잘라서 녹화할게요.',3200);
     $('#msg').classList.remove('on');
     const tr=stream.getVideoTracks()[0], st=tr.getSettings?tr.getSettings():{};
     if(st.facingMode) S.facing=st.facingMode==='environment'?'environment':'user';
@@ -279,13 +298,14 @@ function wrapLines(ctx,text,maxW){
 }
 function startCanvas(){
   const vw=cam.videoWidth||1080, vh=cam.videoHeight||1920;
-  const W=vw<vh?vw:Math.round(vh*9/16), H=vw<vh?vh:vh;
+  const H=Math.max(vw,vh)>=1900?1920:1280, W=Math.round(H*(S.ar==='3:4'?3/4:9/16));
   canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
   const ctx=canvas.getContext('2d');
   const s=W/window.innerWidth;
   const loop=()=>{
     const cw=cam.videoWidth, ch=cam.videoHeight;
     if(cw){const k=Math.max(W/cw,H/ch);const dw=cw*k,dh=ch*k;ctx.drawImage(cam,(W-dw)/2,(H-dh)/2,dw,dh)}
+    if(!S.burn){drawId=requestAnimationFrame(loop);return}
     const r=pr.getBoundingClientRect();
     const bx=r.left*s,by=r.top*s,bw=r.width*s,bh=r.height*s;
     ctx.save();
@@ -333,7 +353,7 @@ async function startRec(){
   $('#rec').disabled=true;
   pos=0;paused=false;$('#paused').classList.remove('on');render();
   if(S.cd) await countdown(S.cd);
-  const src=S.burn?startCanvas():stream;
+  const src=(S.burn||!vertOK)?startCanvas():stream;
   try{rec=new MediaRecorder(src,mime?{mimeType:mime,videoBitsPerSecond:S.q===1080?10000000:6000000}:{})}
   catch(e){rec=new MediaRecorder(src)}
   chunks=[];
